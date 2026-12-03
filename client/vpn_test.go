@@ -538,4 +538,59 @@ var _ = Describe("vpn", func() {
 			})
 		})
 	})
+
+	Context("getting the VPN user wireguard config", func() {
+		const login = "perreux"
+		returnedConfig := new(string)
+		JustBeforeEach(func() {
+			*returnedConfig, *returnedErr = freeboxClient.GetVPNUserWireguardConfig(ctx, login)
+		})
+		Context("default", func() {
+			BeforeEach(func() {
+				server.AppendHandlers(
+					ghttp.CombineHandlers(
+						ghttp.VerifyRequest(http.MethodGet, fmt.Sprintf("/api/%s/vpn/download_config/%s/%s/json", version, types.VPNServerIDWireguard, login)),
+						verifyAuth(*sessionToken),
+						ghttp.RespondWith(http.StatusOK, `{
+							"success": true,
+							"result": "[Interface]\nPrivateKey = cGRpdmF0ZWtleWV4YW1wbGU=\nAddress = 10.8.0.2/24\n\n[Peer]\nPublicKey = cHVibGlja2V5ZXhhbXBsZQ==\nEndpoint = freebox.example.com:51820\n"
+						}`),
+					),
+				)
+			})
+			It("should return the .conf content", func() {
+				Expect(*returnedErr).To(BeNil())
+				Expect(*returnedConfig).To(ContainSubstring("[Interface]"))
+				Expect(*returnedConfig).To(ContainSubstring("PrivateKey"))
+				Expect(*returnedConfig).To(ContainSubstring("[Peer]"))
+			})
+		})
+		Context("when the VPN user is not found", func() {
+			BeforeEach(func() {
+				server.AppendHandlers(
+					ghttp.CombineHandlers(
+						ghttp.VerifyRequest(http.MethodGet, fmt.Sprintf("/api/%s/vpn/download_config/%s/%s/json", version, types.VPNServerIDWireguard, login)),
+						verifyAuth(*sessionToken),
+						ghttp.RespondWith(http.StatusOK, `{
+							"success": false,
+							"error_code": "noent",
+							"msg": "User not found"
+						}`),
+					),
+				)
+			})
+			It("should return ErrVPNUserNotFound", func() {
+				Expect(*returnedErr).ToNot(BeNil())
+				Expect(*returnedErr).To(Equal(client.ErrVPNUserNotFound))
+			})
+		})
+		Context("when the server fails to respond", func() {
+			BeforeEach(func() {
+				server.Close()
+			})
+			It("should return an error", func() {
+				Expect(*returnedErr).ToNot(BeNil())
+			})
+		})
+	})
 })
