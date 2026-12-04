@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 
 	"github.com/nikolalohinski/free-go/types"
 )
@@ -156,7 +157,7 @@ func (c *client) GetVPNUserClientConfig(ctx context.Context, login string) (stri
 // JSON-encoded result of a regular API response.
 // Requires the app to have the 'settings' permission.
 func (c *client) GetVPNUserWireguardConfig(ctx context.Context, login string) (config string, err error) {
-	endpoint := fmt.Sprintf("vpn/download_config/%s/%s/json", types.VPNServerIDWireguard, login)
+	endpoint := fmt.Sprintf("vpn/download_config/%s/%s/json", types.VPNServerIDWireguard, url.PathEscape(login))
 
 	response, err := c.get(ctx, endpoint, c.withSession(ctx))
 	if err != nil {

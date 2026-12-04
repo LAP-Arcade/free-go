@@ -540,19 +540,20 @@ var _ = Describe("vpn", func() {
 	})
 
 	Context("getting the VPN user wireguard config", func() {
-		const (
-			vpnUser = "vpn-user"
-			vpnKey  = "cGxhY2Vob2xkZXJrZXk="
-		)
+		const vpnKey = "cGxhY2Vob2xkZXJrZXk="
+		vpnUser := new(string)
+		BeforeEach(func() {
+			*vpnUser = "vpn-user"
+		})
 		returnedConfig := new(string)
 		JustBeforeEach(func() {
-			*returnedConfig, *returnedErr = freeboxClient.GetVPNUserWireguardConfig(ctx, vpnUser)
+			*returnedConfig, *returnedErr = freeboxClient.GetVPNUserWireguardConfig(ctx, *vpnUser)
 		})
 		Context("default", func() {
 			BeforeEach(func() {
 				server.AppendHandlers(
 					ghttp.CombineHandlers(
-						ghttp.VerifyRequest(http.MethodGet, fmt.Sprintf("/api/%s/vpn/download_config/%s/%s/json", version, types.VPNServerIDWireguard, vpnUser)),
+						ghttp.VerifyRequest(http.MethodGet, fmt.Sprintf("/api/%s/vpn/download_config/%s/%s/json", version, types.VPNServerIDWireguard, *vpnUser)),
 						verifyAuth(*sessionToken),
 						ghttp.RespondWith(http.StatusOK, fmt.Sprintf(`{
 							"success": true,
@@ -572,7 +573,7 @@ var _ = Describe("vpn", func() {
 			BeforeEach(func() {
 				server.AppendHandlers(
 					ghttp.CombineHandlers(
-						ghttp.VerifyRequest(http.MethodGet, fmt.Sprintf("/api/%s/vpn/download_config/%s/%s/json", version, types.VPNServerIDWireguard, vpnUser)),
+						ghttp.VerifyRequest(http.MethodGet, fmt.Sprintf("/api/%s/vpn/download_config/%s/%s/json", version, types.VPNServerIDWireguard, *vpnUser)),
 						verifyAuth(*sessionToken),
 						ghttp.RespondWith(http.StatusOK, `{
 							"success": false,
@@ -593,6 +594,40 @@ var _ = Describe("vpn", func() {
 			})
 			It("should return an error", func() {
 				Expect(*returnedErr).ToNot(BeNil())
+			})
+		})
+		Context("when the login contains a slash", func() {
+			// login is a single path segment, not a sub-path, so it must be
+			// percent-encoded ("/" -> "%2F") rather than inserted raw into the
+			// endpoint — otherwise it'd split into extra path segments and the
+			// Freebox would route the request to something other than the
+			// intended vpn/download_config/wireguard/<login>/json resource.
+			// ghttp.VerifyRequest can't tell the two apart: req.URL.Path is
+			// already percent-decoded by net/http, so both the correctly- and
+			// incorrectly-encoded requests would show the same decoded "vpn-user/2"
+			// in .Path. Asserting on req.URL.EscapedPath() is what actually
+			// distinguishes them.
+			BeforeEach(func() {
+				*vpnUser = "vpn-user/2"
+				server.AppendHandlers(
+					ghttp.CombineHandlers(
+						func(w http.ResponseWriter, req *http.Request) {
+							Expect(req.Method).To(Equal(http.MethodGet))
+							Expect(req.URL.EscapedPath()).To(Equal(
+								fmt.Sprintf("/api/%s/vpn/download_config/%s/vpn-user%%2F2/json", version, types.VPNServerIDWireguard),
+							))
+						},
+						verifyAuth(*sessionToken),
+						ghttp.RespondWith(http.StatusOK, fmt.Sprintf(`{
+							"success": true,
+							"result": "[Interface]\nPrivateKey = %s\n"
+						}`, vpnKey)),
+					),
+				)
+			})
+			It("should encode the slash instead of splitting the path", func() {
+				Expect(*returnedErr).To(BeNil())
+				Expect(*returnedConfig).To(ContainSubstring("PrivateKey"))
 			})
 		})
 	})
