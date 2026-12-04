@@ -540,21 +540,24 @@ var _ = Describe("vpn", func() {
 	})
 
 	Context("getting the VPN user wireguard config", func() {
-		const login = "perreux"
+		const (
+			vpnUser = "vpn-user"
+			vpnKey  = "cGxhY2Vob2xkZXJrZXk="
+		)
 		returnedConfig := new(string)
 		JustBeforeEach(func() {
-			*returnedConfig, *returnedErr = freeboxClient.GetVPNUserWireguardConfig(ctx, login)
+			*returnedConfig, *returnedErr = freeboxClient.GetVPNUserWireguardConfig(ctx, vpnUser)
 		})
 		Context("default", func() {
 			BeforeEach(func() {
 				server.AppendHandlers(
 					ghttp.CombineHandlers(
-						ghttp.VerifyRequest(http.MethodGet, fmt.Sprintf("/api/%s/vpn/download_config/%s/%s/json", version, types.VPNServerIDWireguard, login)),
+						ghttp.VerifyRequest(http.MethodGet, fmt.Sprintf("/api/%s/vpn/download_config/%s/%s/json", version, types.VPNServerIDWireguard, vpnUser)),
 						verifyAuth(*sessionToken),
-						ghttp.RespondWith(http.StatusOK, `{
+						ghttp.RespondWith(http.StatusOK, fmt.Sprintf(`{
 							"success": true,
-							"result": "[Interface]\nPrivateKey = cGRpdmF0ZWtleWV4YW1wbGU=\nAddress = 10.8.0.2/24\n\n[Peer]\nPublicKey = cHVibGlja2V5ZXhhbXBsZQ==\nEndpoint = freebox.example.com:51820\n"
-						}`),
+							"result": "[Interface]\nPrivateKey = %s\nAddress = 10.8.0.2/24\n\n[Peer]\nPublicKey = %s\nEndpoint = freebox.example.com:51820\n"
+						}`, vpnKey, vpnKey)),
 					),
 				)
 			})
@@ -569,7 +572,7 @@ var _ = Describe("vpn", func() {
 			BeforeEach(func() {
 				server.AppendHandlers(
 					ghttp.CombineHandlers(
-						ghttp.VerifyRequest(http.MethodGet, fmt.Sprintf("/api/%s/vpn/download_config/%s/%s/json", version, types.VPNServerIDWireguard, login)),
+						ghttp.VerifyRequest(http.MethodGet, fmt.Sprintf("/api/%s/vpn/download_config/%s/%s/json", version, types.VPNServerIDWireguard, vpnUser)),
 						verifyAuth(*sessionToken),
 						ghttp.RespondWith(http.StatusOK, `{
 							"success": false,
